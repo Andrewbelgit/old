@@ -1,17 +1,20 @@
 #include "main.h"
 #include "usart.h"
-// Fixed-length batch: send exactly N bytes without CR/LF.
-#ifndef N
-#define N 10
-#endif
-void relay_init(void) {}
-void relay_step(void) {
- uint8_t b[N], r[N];
- if(HAL_UART_Receive(&huart1,b,N,HAL_MAX_DELAY)!=HAL_OK) return;
- // Loopback RX must be serviced during TX: alternate one byte at a time.
- for(unsigned i=0;i<N;i++) {
-  if(HAL_UART_Transmit(&huart2,&b[i],1,100)!=HAL_OK) return;
-  if(HAL_UART_Receive(&huart2,&r[i],1,100)!=HAL_OK) return;
- }
- HAL_UART_Transmit(&huart1,r,N,100);
+static uint8_t rx[2], tx[2];
+static volatile uint8_t busy[2];
+volatile uint32_t dropped[2];
+void relay_init(void) {
+ HAL_UART_Receive_IT(&huart1,&rx[0],1);
+ HAL_UART_Receive_IT(&huart2,&rx[1],1);
 }
+void relay_step(void) {}
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *h) {
+ unsigned i=h==&huart1?0:1, j=1-i;
+ UART_HandleTypeDef *out=i==0?&huart2:&huart1;
+ if(!busy[j]) { tx[j]=rx[i]; busy[j]=1;
+  if(HAL_UART_Transmit_IT(out,&tx[j],1)!=HAL_OK) {busy[j]=0; dropped[j]++;}
+ } else dropped[j]++;
+ HAL_UART_Receive_IT(h,&rx[i],1);
+}
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *h) {busy[h==&huart1?0:1]=0;}
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *h) {unsigned i=h==&huart1?0:1; HAL_UART_Receive_IT(h,&rx[i],1);}
