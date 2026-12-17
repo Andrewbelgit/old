@@ -1,0 +1,1 @@
+Host GCC: PASS — FIFO, empty, full, overflow rejection, wraparound (10 cycles × 255 bytes). UART hardware not tested.
